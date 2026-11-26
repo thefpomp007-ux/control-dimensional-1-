@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control dimensional: tolerancias, inferencia y regresión</title>
+
+<!-- =====================================================================
+     CSS  (si lo quieres en archivo aparte: copia todo el contenido de la etiqueta style a estilos.css
+     y enlázalo con link rel="stylesheet" href="estilos.css" dentro de head)
+     ===================================================================== -->
+<style>
+:root{--bg:#f2f5fa;--card:#fff;--tx:#1b2433;--mu:#5b6678;--bd:#d9dfe9;--ac:#1f4e9c;--good:#1d7a46;--bad:#c0392b;--alt:#f5f8fc;--warn:#b7791f}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#10151f;--card:#18202e;--tx:#e6ebf4;--mu:#9aa6ba;--bd:#2c374a;--ac:#7fb0ff;--good:#58d08d;--bad:#ff8a7a;--alt:#1d2636;--warn:#e6b45c}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:Arial,Helvetica,sans-serif;line-height:1.45}
+header.top{padding:16px 14px 4px;max-width:1100px;margin:0 auto}
+header.top h1{margin:0;font-size:1.25rem}
+header.top p{margin:4px 0 0;color:var(--mu);font-size:.85rem}
+nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--bd);overflow-x:auto}
+nav button{flex:0 0 auto;border:1px solid var(--bd);background:var(--alt);color:var(--tx);padding:8px 14px;border-radius:8px;font:600 .85rem Arial;cursor:pointer}
+nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{max-width:1100px;margin:0 auto;padding:14px}
+section.tab{display:none}
+section.tab.on{display:block}
+h2{font-size:1rem;color:var(--ac);margin:0 0 10px;letter-spacing:.2px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:14px}
+.sub{color:var(--mu);font-size:.82rem;margin:-4px 0 10px}
+
+/* ---- formulario de datos ---- */
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+label{display:block;font-size:.75rem;color:var(--mu);font-weight:700;margin-bottom:3px}
+input,select,textarea{width:100%;padding:8px;border:1px solid var(--bd);border-radius:7px;background:var(--alt);color:var(--tx);font:.9rem Arial}
+textarea{min-height:170px;font-family:Consolas,Menlo,monospace;resize:vertical}
+.row{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:760px){.row{grid-template-columns:1fr}}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button.b{border:1px solid var(--ac);background:var(--ac);color:#fff;border-radius:8px;padding:8px 14px;font:700 .85rem Arial;cursor:pointer}
+button.b.sec{background:transparent;color:var(--ac)}
+.hint{font-size:.78rem;color:var(--mu);margin-top:6px}
+.err{display:none;background:rgba(192,57,43,.12);border:1px solid var(--bad);color:var(--bad);padding:10px;border-radius:8px;margin-top:10px;font-size:.9rem}
+
+/* ---- KPI ---- */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px}
+.kpi .l{font-size:.68rem;color:var(--mu);font-weight:700;text-transform:uppercase}
+.kpi .v{font-size:1.5rem;font-weight:700;color:var(--ac);margin:2px 0}
+.kpi .s{font-size:.75rem;color:var(--mu)}
+
+/* ---- gráficos ---- */
+.cw{position:relative;width:100%}
+canvas{display:block;max-width:100%}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+.mini{position:absolute;top:0;right:0;border:1px solid var(--bd);background:var(--alt);color:var(--mu);border-radius:6px;font-size:.7rem;padding:3px 7px;cursor:pointer}
+.fig{font-size:.78rem;color:var(--mu);margin-top:6px}
+
+/* ---- tablas ---- */
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.82rem}
+th,td{border:1px solid var(--bd);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:var(--ac);color:#fff;font-weight:700}
+@media (prefers-color-scheme:dark){th{color:#10151f}}
+tr:nth-child(even) td{background:var(--alt)}
+td.sec{background:var(--bd)!important;font-weight:700}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.ok{color:var(--good);font-weight:700}
+.no{color:var(--bad);font-weight:700}
+.wn{color:var(--warn);font-weight:700}
+ul.sum{margin:6px 0 0;padding-left:18px}
+ul.sum li{margin-bottom:5px;font-size:.88rem}
+
+@media print{
+  nav,.ctrl,.btns,.mini{display:none!important}
+  section.tab{display:block!important}
+  body{background:#fff}
+}
+</style>
+</head>
+<body>
+
+<!-- =====================================================================
+     HTML
+     ===================================================================== -->
+<header class="top">
+  <h1 id="hTitle">Control dimensional: tolerancias, inferencia y regresión</h1>
+  <p id="hSub"></p>
+</header>
+
+<nav id="nav">
+  <button data-t="e" class="on">Datos de entrada</button>
+  <button data-t="d">Dashboard</button>
+  <button data-t="i">Inferencia y regresión</button>
+  <button data-t="s">Datos y cálculos</button>
+</nav>
+
+<main>
+
+<!-- ============ 0. ENTRADA DE DATOS ============ -->
+<section id="e" class="tab on">
+  <div class="card ctrl">
+    <h2>1. PARÁMETROS DEL PROCESO</h2>
+    <div class="form">
+      <div><label for="title">Pieza / título</label><input id="title" value="Buje aeroespacial Al-7075-T6 (diámetro de barreno)"></div>
+      <div><label for="instr">Instrumento</label><input id="instr" value="Micrómetro digital de interiores (resolución 1 μm)"></div>
+      <div><label for="nominal">Dimensión nominal (mm)</label><input id="nominal" type="number" step="any" value="25"></div>
+      <div><label for="tol">Tolerancia ± (μm)</label><input id="tol" type="number" step="any" min="0" value="25"></div>
+      <div><label for="mu0">Media hipotética μ0 (desviación, μm)</label><input id="mu0" type="number" step="any" value="0"></div>
+      <div><label for="alpha">Nivel de significancia α</label>
+        <select id="alpha"><option value="0.10">0.10 (90%)</option><option value="0.05" selected>0.05 (95%)</option><option value="0.01">0.01 (99%)</option></select></div>
+      <div><label for="bw">Ancho de clase del histograma (μm)</label><input id="bw" type="number" step="any" min="0.1" value="5"></div>
+      <div><label for="dec">Redondeo de la desviación (decimales, μm)</label><input id="dec" type="number" step="1" min="0" max="6" value="1"></div>
+      <div><label for="mode">Tus datos son…</label>
+        <select id="mode"><option value="mm" selected>Valores medidos (mm)</option><option value="um">Desviaciones respecto al nominal (μm)</option></select></div>
+    </div>
+
+    <div class="row">
+      <div>
+        <h2 style="margin-top:14px">2. PEGA TUS MEDICIONES</h2>
+        <textarea id="data" spellcheck="false" placeholder="Una medición por línea…"></textarea>
+        <div class="hint">
+          • Una columna: se usa el orden de producción 1, 2, 3… como x.<br>
+          • Dos columnas (separadas por tabulador, espacio o “;”): <b>x &nbsp; valor</b> (x = orden, tiempo, nº de pieza…).<br>
+          • Puedes pegar directo desde Excel (copia la columna “Measured Value (mm)”). Acepta punto o coma decimal; para CSV usa el botón “Cargar CSV / TXT”. Las líneas con texto (encabezados) se ignoran.
+        </div>
+      </div>
+      <div>
+        <h2 style="margin-top:14px">3. ACCIONES</h2>
+        <div class="btns" style="margin-top:0">
+          <button class="b" id="btnCalc">Calcular</button>
+          <button class="b sec" id="btnEx">Cargar ejemplo (30 muestras)</button>
+          <button class="b sec" id="btnFile">Cargar CSV / TXT</button>
+          <input type="file" id="file" accept=".csv,.txt,.tsv" hidden>
+          <button class="b sec" id="btnClr">Limpiar</button>
+          <button class="b sec" id="btnCsv">Descargar CSV</button>
+          <button class="b sec" id="btnPrint">Imprimir / PDF</button>
+        </div>
+        <div class="hint" id="parseInfo" style="margin-top:12px"></div>
+        <div class="err" id="err"></div>
+        <div class="hint" style="margin-top:12px">Los resultados y gráficos se actualizan solos al cambiar cualquier dato. Revisa las pestañas <b>Dashboard</b>, <b>Inferencia y regresión</b> y <b>Datos y cálculos</b>.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 1. DASHBOARD ============ -->
+<section id="d" class="tab">
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <h2>1. DISPERSIÓN Y REGRESIÓN LINEAL (DESGASTE DE HERRAMIENTA)</h2>
+    <div class="cw"><canvas id="c1"></canvas><button class="mini" data-dl="c1">PNG</button></div>
+  </div>
+  <div class="card">
+    <h2>2. DIAGRAMA DE CAJA (CUARTILES, ATÍPICOS E IC DE LA MEDIA)</h2>
+    <div class="cw"><canvas id="c2"></canvas><button class="mini" data-dl="c2">PNG</button></div>
+  </div>
+  <div class="card">
+    <h2>3. HISTOGRAMA (MEDIA, MEDIANA Y MODA)</h2>
+    <div class="cw"><canvas id="c3"></canvas><button class="mini" data-dl="c3">PNG</button></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2>4A. CONTEOS DEL LOTE</h2>
+      <div class="cw"><canvas id="c4a"></canvas><button class="mini" data-dl="c4a">PNG</button></div>
+    </div>
+    <div class="card">
+      <h2>4B. PROPORCIÓN CONFORME</h2>
+      <div class="cw"><canvas id="c4b"></canvas><button class="mini" data-dl="c4b">PNG</button></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>5. RESUMEN DE INFERENCIA Y ANÁLISIS DEL PROCESO</h2>
+    <ul class="sum" id="summary"></ul>
+  </div>
+</section>
+
+<!-- ============ 2. INFERENCIA ============ -->
+<section id="i" class="tab">
+  <div class="card">
+    <h2 id="zTitle">1. PRUEBA DE HIPÓTESIS Z</h2>
+    <div class="tw" id="zTable"></div>
+    <div class="cw" style="margin-top:10px"><canvas id="f1"></canvas><button class="mini" data-dl="f1">PNG</button></div>
+    <div class="fig" id="zFig"></div>
+  </div>
+  <div class="card">
+    <h2 id="tTitle">2. PRUEBA DE HIPÓTESIS t</h2>
+    <div class="tw" id="tTable"></div>
+    <div class="cw" style="margin-top:10px"><canvas id="f2"></canvas><button class="mini" data-dl="f2">PNG</button></div>
+    <div class="fig" id="tFig"></div>
+  </div>
+  <div class="card">
+    <h2>3. LÍMITES INFERENCIALES: INTERVALOS DE CONFIANZA Y DE PREDICCIÓN  |  FIGURA 3</h2>
+    <div class="tw" id="iTable"></div>
+    <div class="cw" style="margin-top:10px"><canvas id="f3"></canvas><button class="mini" data-dl="f3">PNG</button></div>
+    <div class="fig" id="iFig"></div>
+  </div>
+</section>
+
+<!-- ============ 3. DATOS Y CÁLCULOS ============ -->
+<section id="s" class="tab">
+  <div class="card">
+    <h2>REGISTRO DE MEDICIONES</h2>
+    <div class="sub" id="recSub"></div>
+    <div class="tw" id="recTable"></div>
+  </div>
+  <div class="card">
+    <h2>ESTADÍSTICOS, PROPORCIONES, CAPACIDAD Y TABLA DE FRECUENCIAS</h2>
+    <div class="tw" id="stTable"></div>
+  </div>
+</section>
+
+</main>
+
+<!-- =====================================================================
+     JAVASCRIPT  (si lo quieres aparte: copia todo el contenido de la etiqueta script a un archivo app.js
+     y enlázalo con script src="app.js" antes de cerrar body)
+     ===================================================================== -->
+<script>
+"use strict";
+
+/* ===================================================================
+   A) ESTADÍSTICA  (sin acceso al DOM)
+   =================================================================== */
+//<STATS>
+function lgamma(x){
+  const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,0.1208650973866179e-2,-0.5395239384953e-5];
+  let y=x,t=x+5.5; t-=(x+0.5)*Math.log(t); let s=1.000000000190015;
+  for(let j=0;j<6;j++){y++; s+=c[j]/y;}
+  return -t+Math.log(2.5066282746310005*s/x);
+}
+function betacf(a,b,x){
+  const FP=1e-300; let qab=a+b,qap=a+1,qam=a-1,c=1,d=1-qab*x/qap;
+  if(Math.abs(d)<FP)d=FP; d=1/d; let h=d;
+  for(let m=1;m<=300;m++){
+    const m2=2*m; let aa=m*(b-m)*x/((qam+m2)*(a+m2));
+    d=1+aa*d; if(Math.abs(d)<FP)d=FP; c=1+aa/c; if(Math.abs(c)<FP)c=FP; d=1/d; h*=d*c;
+    aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));
+    d=1+aa*d; if(Math.abs(d)<FP)d=FP; c=1+aa/c; if(Math.abs(c)<FP)c=FP; d=1/d;
+    const del=d*c; h*=del; if(Math.abs(del-1)<3e-14)break;
+  }
+  return h;
+}
+function betai(a,b,x){
+  if(x<=0)return 0; if(x>=1)return 1;
+  const bt=Math.exp(lgamma(a+b)-lgamma(a)-lgamma(b)+a*Math.log(x)+b*Math.log(1-x));
+  return x<(a+1)/(a+b+2)? bt*betacf(a,b,x)/a : 1-bt*betacf(b,a,1-x)/b;
+}
+function tcdf(t,df){ const p=0.5*betai(df/2,0.5,df/(df+t*t)); return t>0?1-p:p; }
+function gser(a,x){
+  let ap=a,sum=1/a,del=sum;
+  for(let n=0;n<500;n++){ap++;del*=x/ap;sum+=del;if(Math.abs(del)<Math.abs(sum)*1e-15)break;}
+  return sum*Math.exp(-x+a*Math.log(x)-lgamma(a));
+}
+function gcf(a,x){
+  const FP=1e-300; let b=x+1-a,c=1/FP,d=1/b,h=d;
+  for(let i=1;i<500;i++){
+    const an=-i*(i-a); b+=2; d=an*d+b; if(Math.abs(d)<FP)d=FP; c=b+an/c; if(Math.abs(c)<FP)c=FP;
+    d=1/d; const del=d*c; h*=del; if(Math.abs(del-1)<1e-15)break;
+  }
+  return Math.exp(-x+a*Math.log(x)-lgamma(a))*h;
+}
+function gammp(a,x){ if(x<=0)return 0; return x<a+1?gser(a,x):1-gcf(a,x); }
+function ncdf(z){ const p=gammp(0.5,z*z/2); return z>=0?0.5+0.5*p:0.5-0.5*p; }
+function bisect(f,lo,hi){ for(let i=0;i<200;i++){const m=(lo+hi)/2; if(f(m)<0)lo=m; else hi=m;} return (lo+hi)/2; }
+const nq  =(p)=>bisect(z=>ncdf(z)-p,-40,40);
+const tq  =(p,df)=>bisect(t=>tcdf(t,df)-p,-1e3,1e3);
+const chiq=(p,k)=>bisect(x=>gammp(k/2,x/2)-p,0,1e4+k*10);
+const pdfN=x=>Math.exp(-x*x/2)/Math.sqrt(2*Math.PI);
+const pdfT=(x,v)=>Math.exp(lgamma((v+1)/2)-lgamma(v/2))/Math.sqrt(v*Math.PI)*Math.pow(1+x*x/v,-(v+1)/2);
+const rnd=x=>Math.round(x*1e6)/1e6;
+const rd=(x,d)=>{const k=Math.pow(10,d); return Math.sign(x)*Math.round(Math.abs(rnd(x))*k)/k;}; // como ROUND() de Excel
+function pct(sorted,p){ const h=(sorted.length-1)*p,lo=Math.floor(h),hi=Math.ceil(h); return sorted[lo]+(h-lo)*(sorted[hi]-sorted[lo]); }
+
+function parseData(text){
+  const rows=[]; let skipped=0, twoCols=0;
+  String(text||'').split(/\r?\n/).forEach(line=>{
+    line=line.trim(); if(!line)return;
+    const tok=line.split(/[\t;\s]+/).filter(Boolean).map(t=>t.replace(',','.'));
+    const nums=tok.map(Number);
+    if(tok.length===1 && Number.isFinite(nums[0])) rows.push({x:null,v:nums[0]});
+    else if(tok.length>=2 && Number.isFinite(nums[0]) && Number.isFinite(nums[1])){ rows.push({x:nums[0],v:nums[1]}); twoCols++; }
+    else skipped++;
+  });
+  const useX = rows.length>0 && twoCols===rows.length;
+  return {rows,skipped,useX};
+}
+
+function compute(inp){
+  const P=parseData(inp.text), n=P.rows.length;
+  if(n<3) return {err:'Se necesitan al menos 3 datos numéricos válidos.',P};
+  if(!(inp.tol>0)) return {err:'La tolerancia debe ser mayor que 0.',P};
+  const tol=inp.tol, alpha=inp.alpha, nom=inp.nominal||0, mm=inp.mode==='mm';
+  const dec=Number.isInteger(inp.dec)&&inp.dec>=0?Math.min(inp.dec,6):6;
+  const dev =P.rows.map(r=>mm?rd((r.v-nom)*1000,dec):r.v);
+  const meas=P.rows.map(r=>mm?r.v:nom+r.v/1000);
+  const xs  =P.useX?P.rows.map(r=>r.x):P.rows.map((_,i)=>i+1);
+  const sorted=[...dev].sort((a,b)=>a-b);
+  const sum=a=>a.reduce((p,q)=>p+q,0);
+  const mean=sum(dev)/n;
+  const sd=Math.sqrt(sum(dev.map(d=>(d-mean)**2))/(n-1));
+  if(!(sd>0)) return {err:'Todos los valores son idénticos (s = 0); no se pueden hacer las pruebas.',P};
+  const df=n-1, se=sd/Math.sqrt(n);
+  const med=pct(sorted,.5), q1=pct(sorted,.25), q3=pct(sorted,.75), iqr=q3-q1;
+  const skew=n/((n-1)*(n-2))*sum(dev.map(d=>((d-mean)/sd)**3));
+  // moda (primer valor más frecuente, como Excel)
+  const cnt=new Map(); dev.forEach(d=>cnt.set(d,(cnt.get(d)||0)+1));
+  const mx=Math.max(...cnt.values()); let mode=null;
+  if(mx>1){ for(const d of dev){ if(cnt.get(d)===mx){mode=d;break;} } }
+  const status=dev.map(d=>Math.abs(d)<=tol+1e-9?'DENTRO':'FUERA');
+  const nIn=status.filter(s=>s==='DENTRO').length, nOut=n-nIn;
+  const nPos=dev.filter(d=>d>0).length, nNeg=dev.filter(d=>d<0).length, nZero=dev.filter(d=>d===0).length;
+  const n1s=dev.filter(d=>Math.abs(d-mean)<=sd).length;
+  const Cp=(2*tol)/(6*sd), Cpu=(tol-mean)/(3*sd), Cpl=(mean+tol)/(3*sd), Cpk=Math.min(Cpu,Cpl);
+  // pruebas Z y t
+  const mu0=inp.mu0||0, stat=(mean-mu0)/se;
+  const zcrit=nq(1-alpha/2), tcrit=tq(1-alpha/2,df);
+  const pz2=2*(1-ncdf(Math.abs(stat))), pzR=1-ncdf(stat);
+  const pt2=2*(1-tcdf(Math.abs(stat),df)), ptR=1-tcdf(stat,df);
+  // intervalos
+  const ciMean=a=>{const t=tq(1-a/2,df);return [mean-t*se,mean+t*se];};
+  const ci=ciMean(alpha), ci99=ciMean(0.01);
+  const pi=[mean-tcrit*sd*Math.sqrt(1+1/n), mean+tcrit*sd*Math.sqrt(1+1/n)];
+  const sigCI=[sd*Math.sqrt(df/chiq(1-alpha/2,df)), sd*Math.sqrt(df/chiq(alpha/2,df))];
+  const ph=nIn/n, z2=zcrit*zcrit, den=1+z2/n, ctr=(ph+z2/(2*n))/den;
+  const hw=zcrit*Math.sqrt(ph*(1-ph)/n+z2/(4*n*n))/den, wil=[ctr-hw,ctr+hw];
+  // regresión
+  let reg=null;
+  const xm=sum(xs)/n, Sxx=sum(xs.map(x=>(x-xm)**2));
+  if(Sxx>0 && n>2){
+    const b1=sum(xs.map((x,i)=>(x-xm)*(dev[i]-mean)))/Sxx, b0=mean-b1*xm;
+    const SSE=sum(dev.map((y,i)=>(y-(b0+b1*xs[i]))**2)), SST=sum(dev.map(y=>(y-mean)**2));
+    const syx=Math.sqrt(SSE/(n-2)), seb1=syx/Math.sqrt(Sxx), tb1=b1/seb1;
+    const pb1=2*(1-tcdf(Math.abs(tb1),n-2)), t2=tq(1-alpha/2,n-2), r2=1-SSE/SST;
+    let cross=null;
+    if(Math.abs(b1)>1e-12) cross=b1>0?(tol-b0)/b1:(-tol-b0)/b1;
+    reg={b0,b1,syx,seb1,tb1,pb1,t2,r2,r:Math.sign(b1)*Math.sqrt(Math.max(r2,0)),xm,Sxx,
+         b1ci:[b1-t2*seb1,b1+t2*seb1],cross,
+         band:x=>{const h=t2*syx*Math.sqrt(1/n+(x-xm)**2/Sxx),y=b0+b1*x;return [y-h,y+h];}};
+  }
+  // histograma
+  let bw=inp.bw>0?inp.bw:5; const mn=sorted[0], mxv=sorted[n-1];
+  while((mxv-mn)/bw>200) bw*=2;
+  const start=Math.floor(mn/bw+1e-9)*bw, nb=Math.floor((mxv-start)/bw+1e-9)+1;
+  const bins=[]; for(let k=0;k<nb;k++) bins.push({a:start+k*bw,b:start+(k+1)*bw,f:0});
+  dev.forEach(d=>{const k=Math.min(nb-1,Math.floor((d-start)/bw+1e-9)); bins[k].f++;});
+  // bigotes del diagrama de caja
+  const lf=q1-1.5*iqr, uf=q3+1.5*iqr;
+  const inside=dev.filter(d=>d>=lf&&d<=uf);
+  const whisk=[Math.min(...inside),Math.max(...inside)];
+  return {P,n,tol,alpha,nom,mm,dev,meas,xs,status,sorted,mean,sd,df,se,med,q1,q3,iqr,skew,mode,
+    nIn,nOut,nPos,nNeg,nZero,n1s,Cp,Cpu,Cpl,Cpk,mu0,stat,zcrit,tcrit,pz2,pzR,pt2,ptR,
+    ci,ci99,pi,sigCI,ph,wil,reg,bins,bw,whisk,lf,uf,minD:mn,maxD:mxv,conf:1-alpha};
+}
+//</STATS>
+
+/* ===================================================================
+   B) UTILIDADES DE FORMATO
+   =================================================================== */
+const $=id=>document.getElementById(id);
+const fd=(v,d=2)=>Number.isFinite(v)?v.toFixed(d):'—';
+const sg=(v,d=2)=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(d):'—';
+const pc=(v,d=1)=>Number.isFinite(v)?(v*100).toFixed(d)+'%':'—';
+const pv=v=>!Number.isFinite(v)?'—':(v<0.0001?'&lt; 0.0001':v.toFixed(4));
+const cl=(cls,txt)=>`<span class="${cls}">${txt}</span>`;
+function table(head,rows){
+  return '<table><thead><tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr></thead><tbody>'+
+    rows.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('')+'</tbody></table>';
+}
+
+/* ===================================================================
+   C) GRÁFICOS CON <canvas>  (sin librerías externas)
+   =================================================================== */
+let S=null, C={};
+function readColors(){
+  const g=getComputedStyle(document.documentElement);
+  ['bg','card','tx','mu','bd','ac','good','bad','alt','warn'].forEach(k=>C[k]=g.getPropertyValue('--'+k).trim());
+}
+function alpha(hex,a){
+  const h=hex.replace('#',''); const f=h.length===3?h.split('').map(x=>x+x).join(''):h;
+  return `rgba(${parseInt(f.substr(0,2),16)},${parseInt(f.substr(2,2),16)},${parseInt(f.substr(4,2),16)},${a})`;
+}
+function ticks(lo,hi,n){
+  n=n||6; const span=hi-lo; if(!(span>0))return [lo];
+  const s0=span/n, mag=Math.pow(10,Math.floor(Math.log10(s0))), r=s0/mag;
+  const step=(r<1.5?1:r<3?2:r<7?5:10)*mag, out=[];
+  for(let v=Math.ceil(lo/step-1e-9)*step; v<=hi+step*1e-9; v+=step) out.push(Math.abs(v)<step*1e-9?0:+v.toFixed(10));
+  return out;
+}
+/* Prepara el canvas, dibuja ejes/rejilla y devuelve funciones de escala X() e Y() */
+function frame(cv,h,xd,yd,o){
+  o=o||{};
+  const dpr=window.devicePixelRatio||1, w=Math.max(300,cv.parentElement.clientWidth||600);
+  cv.style.width=w+'px'; cv.style.height=h+'px';
+  cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  const c=cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0);
+  c.fillStyle=C.card; c.fillRect(0,0,w,h);
+  const m={l:o.ml!=null?o.ml:56,r:16,t:o.mt!=null?o.mt:30,b:o.mb!=null?o.mb:44};
+  const pw=w-m.l-m.r, ph=h-m.t-m.b;
+  const X=v=>m.l+(v-xd[0])/(xd[1]-xd[0])*pw, Y=v=>m.t+ph-(v-yd[0])/(yd[1]-yd[0])*ph;
+  c.font='12px Arial'; c.lineWidth=1; c.textBaseline='middle';
+  const xt=o.noX?[]:ticks(xd[0],xd[1],o.nx||8), yt=o.noY?[]:ticks(yd[0],yd[1],o.ny||6);
+  c.strokeStyle=alpha(C.bd,.7); c.fillStyle=C.mu;
+  c.beginPath(); xt.forEach(v=>{c.moveTo(X(v),m.t);c.lineTo(X(v),m.t+ph);}); yt.forEach(v=>{c.moveTo(m.l,Y(v));c.lineTo(m.l+pw,Y(v));}); c.stroke();
+  c.textAlign='center'; xt.forEach(v=>c.fillText(o.xfmt?o.xfmt(v):v,X(v),m.t+ph+14));
+  c.textAlign='right'; yt.forEach(v=>c.fillText(o.yfmt?o.yfmt(v):v,m.l-6,Y(v)));
+  c.strokeStyle=C.mu; c.beginPath(); c.moveTo(m.l,m.t); c.lineTo(m.l,m.t+ph); c.lineTo(m.l+pw,m.t+ph); c.stroke();
+  c.fillStyle=C.tx; c.textAlign='center';
+  if(o.xlab) c.fillText(o.xlab,m.l+pw/2,h-10);
+  if(o.ylab){ c.save(); c.translate(13,m.t+ph/2); c.rotate(-Math.PI/2); c.fillText(o.ylab,0,0); c.restore(); }
+  return {c,w,h,m,pw,ph,X,Y,xd,yd};
+}
+function legend(f,items,y0){
+  const c=f.c; let x=f.m.l, y=y0||12; c.textAlign='left'; c.font='12px Arial';
+  items.forEach(it=>{
+    const tw=c.measureText(it.txt).width+34;
+    if(x+tw>f.w-10 && x>f.m.l){ x=f.m.l; y+=18; }
+    c.fillStyle=it.col; c.strokeStyle=it.col;
+    if(it.shape==='line'){c.lineWidth=2; c.setLineDash(it.dash||[]); c.beginPath(); c.moveTo(x,y); c.lineTo(x+18,y); c.stroke(); c.setLineDash([]); x+=22;}
+    else if(it.shape==='diamond'){diamond(c,x+5,y,5); x+=14;}
+    else if(it.shape==='band'){c.fillStyle=alpha(it.col,.3); c.fillRect(x,y-5,18,10); c.strokeStyle=alpha(it.col,.6); c.strokeRect(x,y-5,18,10); x+=22;}
+    else {c.beginPath(); c.arc(x+5,y,4,0,7); c.fill(); x+=14;}
+    c.fillStyle=C.tx; c.fillText(it.txt,x,y); x+=c.measureText(it.txt).width+16;
+  });
+  c.lineWidth=1;
+}
+function diamond(c,x,y,r){ c.beginPath(); c.moveTo(x,y-r); c.lineTo(x+r,y); c.lineTo(x,y+r); c.lineTo(x-r,y); c.closePath(); c.fill(); }
+function vline(f,x,col,dash,label,pos){
+  const c=f.c; if(x<f.xd[0]||x>f.xd[1])return;
+  c.strokeStyle=col; c.lineWidth=1.5; c.setLineDash(dash||[]);
+  c.beginPath(); c.moveTo(f.X(x),f.m.t); c.lineTo(f.X(x),f.m.t+f.ph); c.stroke(); c.setLineDash([]);
+  if(label){ c.fillStyle=col; c.textAlign='center'; c.fillText(label,f.X(x),f.m.t+(pos||-8)); }
+  c.lineWidth=1;
+}
+function hline(f,y,col,dash,label){
+  const c=f.c; c.strokeStyle=col; c.lineWidth=1.5; c.setLineDash(dash||[]);
+  c.beginPath(); c.moveTo(f.m.l,f.Y(y)); c.lineTo(f.m.l+f.pw,f.Y(y)); c.stroke(); c.setLineDash([]);
+  if(label){ c.fillStyle=col; c.textAlign='right'; c.fillText(label,f.m.l+f.pw-4,f.Y(y)-8); }
+  c.lineWidth=1;
+}
+function specRange(){ const s=S; return [Math.min(-s.tol,s.minD,s.mu0)-s.tol*0.15-2, Math.max(s.tol,s.maxD,s.mu0)+s.tol*0.15+2]; }
+
+/* ---- Dispersión + regresión (Dashboard y Figura 3) ---- */
+function drawScatter(id){
+  const s=S, cv=$(id), yd=specRange(), x0=Math.min(...s.xs), x1=Math.max(...s.xs), pad=(x1-x0)*.03||1;
+  const f=frame(cv,340,[x0-pad,x1+pad],yd,{xlab:'Orden de producción (x)',ylab:'Desviación (μm)'});
+  const c=f.c;
+  hline(f,0,C.mu,[2,3]); hline(f,s.tol,C.bad,[6,4],'LSE (+'+fd(s.tol,1)+')'); hline(f,-s.tol,C.bad,[6,4],'LIE (−'+fd(s.tol,1)+')');
+  if(s.reg){
+    const lo=x0-pad, hi=x1+pad, N=60, up=[], dn=[];
+    for(let k=0;k<=N;k++){const x=lo+(hi-lo)*k/N,b=s.reg.band(x); up.push([x,b[1]]); dn.push([x,b[0]]);}
+    c.fillStyle=alpha(C.ac,.16); c.beginPath(); up.forEach((p,k)=>k?c.lineTo(f.X(p[0]),f.Y(p[1])):c.moveTo(f.X(p[0]),f.Y(p[1])));
+    dn.reverse().forEach(p=>c.lineTo(f.X(p[0]),f.Y(p[1]))); c.closePath(); c.fill();
+    c.strokeStyle=C.ac; c.lineWidth=2; c.beginPath(); c.moveTo(f.X(lo),f.Y(s.reg.b0+s.reg.b1*lo)); c.lineTo(f.X(hi),f.Y(s.reg.b0+s.reg.b1*hi)); c.stroke(); c.lineWidth=1;
+  }
+  s.dev.forEach((d,i)=>{
+    if(s.status[i]==='FUERA'){c.fillStyle=C.bad; diamond(c,f.X(s.xs[i]),f.Y(d),6);}
+    else{c.fillStyle=C.ac; c.strokeStyle=C.card; c.beginPath(); c.arc(f.X(s.xs[i]),f.Y(d),4,0,7); c.fill(); c.stroke();}
+  });
+  legend(f,[{col:C.ac,txt:'Dentro'},{col:C.bad,txt:'Fuera de tolerancia',shape:'diamond'},
+            {col:C.ac,txt:'Recta de regresión',shape:'line'},{col:C.ac,txt:'IC '+pc(s.conf,0)+' media condicional',shape:'band'}]);
+}
+
+/* ---- Diagrama de caja ---- */
+function drawBox(id){
+  const s=S, cv=$(id), xd=specRange();
+  const f=frame(cv,240,xd,[0,1],{xlab:'Desviación (μm)',noY:true});
+  const c=f.c, yb=f.Y(.68), bh=f.ph*.30, ym=f.Y(.22);
+  vline(f,s.tol,C.bad,[6,4],'LSE'); vline(f,-s.tol,C.bad,[6,4],'LIE'); vline(f,0,C.mu,[2,3]);
+  // caja
+  c.fillStyle=alpha(C.ac,.25); c.strokeStyle=C.ac; c.lineWidth=2;
+  c.fillRect(f.X(s.q1),yb-bh/2,f.X(s.q3)-f.X(s.q1),bh); c.strokeRect(f.X(s.q1),yb-bh/2,f.X(s.q3)-f.X(s.q1),bh);
+  c.beginPath(); c.moveTo(f.X(s.med),yb-bh/2); c.lineTo(f.X(s.med),yb+bh/2); c.stroke();
+  c.beginPath(); c.moveTo(f.X(s.whisk[0]),yb); c.lineTo(f.X(s.q1),yb); c.moveTo(f.X(s.q3),yb); c.lineTo(f.X(s.whisk[1]),yb);
+  c.moveTo(f.X(s.whisk[0]),yb-8); c.lineTo(f.X(s.whisk[0]),yb+8); c.moveTo(f.X(s.whisk[1]),yb-8); c.lineTo(f.X(s.whisk[1]),yb+8); c.stroke(); c.lineWidth=1;
+  s.dev.forEach((d,i)=>{ if(d<s.lf||d>s.uf){ if(s.status[i]==='FUERA'){c.fillStyle=C.bad;diamond(c,f.X(d),yb,7);} else {c.strokeStyle=C.ac;c.beginPath();c.arc(f.X(d),yb,4,0,7);c.stroke();} }
+    else if(s.status[i]==='FUERA'){c.fillStyle=C.bad;diamond(c,f.X(d),yb,7);} });
+  // media + IC
+  c.strokeStyle=C.good; c.lineWidth=2; c.beginPath();
+  c.moveTo(f.X(s.ci[0]),ym); c.lineTo(f.X(s.ci[1]),ym); c.moveTo(f.X(s.ci[0]),ym-6); c.lineTo(f.X(s.ci[0]),ym+6); c.moveTo(f.X(s.ci[1]),ym-6); c.lineTo(f.X(s.ci[1]),ym+6); c.stroke(); c.lineWidth=1;
+  c.fillStyle=C.good; diamond(c,f.X(s.mean),ym,7);
+  c.fillStyle=C.tx; c.textAlign='center'; c.fillText('Media '+sg(s.mean)+'  IC '+pc(s.conf,0)+' ['+sg(s.ci[0])+', '+sg(s.ci[1])+']',f.X(s.mean),ym+20);
+  c.fillText('Q1 '+sg(s.q1)+'   Mediana '+sg(s.med)+'   Q3 '+sg(s.q3),f.X(s.med),yb-bh/2-10);
+  legend(f,[{col:C.ac,txt:'Caja (Q1–Q3) y bigotes'},{col:C.bad,txt:'Fuera de tolerancia',shape:'diamond'},{col:C.good,txt:'Media e IC',shape:'diamond'}]);
+}
+
+/* ---- Histograma ---- */
+function drawHist(id){
+  const s=S, cv=$(id), xd=specRange(), maxF=Math.max(...s.bins.map(b=>b.f));
+  const lo=Math.min(xd[0],s.bins[0].a-s.bw), hi=Math.max(xd[1],s.bins[s.bins.length-1].b+s.bw);
+  const f=frame(cv,320,[lo,hi],[0,Math.max(4,maxF*1.3)],{xlab:'Desviación (μm)',ylab:'Frecuencia',ny:5});
+  const c=f.c;
+  s.bins.forEach(b=>{
+    const out=b.a>=s.tol-1e-9||b.b<=-s.tol+1e-9;
+    c.fillStyle=alpha(out?C.bad:C.ac,.75); c.strokeStyle=out?C.bad:C.ac;
+    c.fillRect(f.X(b.a)+1,f.Y(b.f),f.X(b.b)-f.X(b.a)-2,f.Y(0)-f.Y(b.f)); c.strokeRect(f.X(b.a)+1,f.Y(b.f),f.X(b.b)-f.X(b.a)-2,f.Y(0)-f.Y(b.f));
+    if(b.f){c.fillStyle=C.tx;c.textAlign='center';c.fillText(b.f,(f.X(b.a)+f.X(b.b))/2,f.Y(b.f)-8);}
+  });
+  // curva normal teórica
+  c.strokeStyle=C.warn; c.lineWidth=2; c.beginPath();
+  for(let k=0;k<=160;k++){const x=lo+(hi-lo)*k/160, y=s.n*s.bw*pdfN((x-s.mean)/s.sd)/s.sd; k?c.lineTo(f.X(x),f.Y(y)):c.moveTo(f.X(x),f.Y(y));}
+  c.stroke(); c.lineWidth=1;
+  vline(f,s.tol,C.bad,[6,4],'LSE'); vline(f,-s.tol,C.bad,[6,4],'LIE');
+  vline(f,s.mean,C.good,[],null); vline(f,s.med,C.ac,[5,3],null);
+  if(s.mode!==null) vline(f,s.mode,C.mu,[2,2],null);
+  legend(f,[{col:C.good,txt:'Media '+sg(s.mean),shape:'line'},{col:C.ac,txt:'Mediana '+sg(s.med),shape:'line'},
+            {col:C.mu,txt:'Moda '+(s.mode===null?'N/A':sg(s.mode)),shape:'line'},{col:C.warn,txt:'Normal teórica',shape:'line'}]);
+}
+
+/* ---- Barras ---- */
+function drawBars(id){
+  const s=S, cv=$(id);
+  const items=[['Dentro',s.nIn,C.good],['Fuera',s.nOut,C.bad],['Dev. > 0',s.nPos,C.ac],['Dev. < 0',s.nNeg,C.warn],['= Nominal',s.nZero,C.mu]];
+  const f=frame(cv,290,[0,items.length],[0,s.n*1.12],{noX:true,ylab:'Piezas',ny:5,mt:14});
+  const c=f.c, bw=f.pw/items.length;
+  items.forEach((it,k)=>{
+    const x=f.m.l+k*bw+bw*.2, w=bw*.6;
+    c.fillStyle=alpha(it[2],.85); c.fillRect(x,f.Y(it[1]),w,f.Y(0)-f.Y(it[1]));
+    c.fillStyle=C.tx; c.textAlign='center'; c.fillText(it[1]+' ('+pc(it[1]/s.n,0)+')',x+w/2,f.Y(it[1])-9);
+    c.fillStyle=C.mu; c.fillText(it[0],x+w/2,f.Y(0)+16);
+  });
+}
+
+/* ---- Dona ---- */
+function drawDonut(id){
+  const s=S, cv=$(id), dpr=window.devicePixelRatio||1, w=Math.max(260,cv.parentElement.clientWidth||400), h=290;
+  cv.style.width=w+'px'; cv.style.height=h+'px'; cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  const c=cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.fillStyle=C.card; c.fillRect(0,0,w,h);
+  const cx=w/2, cy=h/2-8, R=Math.min(w,h)/2-30, r=R*.62;
+  const parts=[[s.nIn,C.good,'Dentro'],[s.nOut,C.bad,'Fuera']]; let a=-Math.PI/2;
+  parts.forEach(p=>{ if(!p[0])return; const da=p[0]/s.n*Math.PI*2; c.fillStyle=p[1]; c.beginPath(); c.arc(cx,cy,R,a,a+da); c.arc(cx,cy,r,a+da,a,true); c.closePath(); c.fill(); a+=da; });
+  c.textAlign='center'; c.textBaseline='middle'; c.fillStyle=C.tx; c.font='bold 22px Arial'; c.fillText(pc(s.ph),cx,cy-6);
+  c.font='12px Arial'; c.fillStyle=C.mu; c.fillText('conforme',cx,cy+14);
+  c.fillStyle=C.good; c.fillRect(cx-90,h-24,10,10); c.fillStyle=C.tx; c.textAlign='left'; c.fillText('Dentro: '+s.nIn,cx-76,h-19);
+  c.fillStyle=C.bad; c.fillRect(cx+10,h-24,10,10); c.fillStyle=C.tx; c.fillText('Fuera: '+s.nOut,cx+24,h-19);
+}
+
+/* ---- Distribuciones Z y t ---- */
+function drawDist(id,kind){
+  const s=S, cv=$(id), isZ=kind==='z', stat=s.stat, crit=isZ?s.zcrit:s.tcrit;
+  const pdf=isZ?pdfN:(x=>pdfT(x,s.df)), dom=Math.max(4,Math.ceil(Math.abs(stat))+1,Math.ceil(crit)+1);
+  const f=frame(cv,300,[-dom,dom],[0,pdf(0)*1.18],{xlab:isZ?'Z':'t (gl = '+s.df+')',ylab:'Densidad',yfmt:v=>v.toFixed(2),nx:10});
+  const c=f.c;
+  const shade=(a,b)=>{ c.fillStyle=alpha(C.bad,.35); c.beginPath(); c.moveTo(f.X(a),f.Y(0)); for(let k=0;k<=80;k++){const x=a+(b-a)*k/80; c.lineTo(f.X(x),f.Y(pdf(x)));} c.lineTo(f.X(b),f.Y(0)); c.closePath(); c.fill(); };
+  shade(-dom,-crit); shade(crit,dom);
+  c.strokeStyle=C.ac; c.lineWidth=2.5; c.beginPath(); for(let k=0;k<=300;k++){const x=-dom+2*dom*k/300; k?c.lineTo(f.X(x),f.Y(pdf(x))):c.moveTo(f.X(x),f.Y(pdf(x)));} c.stroke(); c.lineWidth=1;
+  vline(f,-crit,C.bad,[6,4],'−'+fd(crit,3)); vline(f,crit,C.bad,[6,4],'+'+fd(crit,3));
+  const rej=Math.abs(stat)>crit; vline(f,stat,rej?C.bad:C.good,[],(isZ?'Z':'t')+' = '+fd(stat,3),-8);
+  legend(f,[{col:C.ac,txt:isZ?'Normal estándar':'t de Student',shape:'line'},{col:C.bad,txt:'Región de rechazo (α = '+s.alpha+')',shape:'band'},{col:rej?C.bad:C.good,txt:'Estadístico observado',shape:'line'}]);
+}
+
+/* ---- Figura 3: gráfico de límites inferenciales (como en el documento) ---- */
+function drawLimits(id){
+  const s=S, cv=$(id), yd=specRange();
+  yd[0]=Math.min(yd[0],s.pi[0]-3); yd[1]=Math.max(yd[1],s.pi[1]+3);
+  const x0=Math.min(...s.xs), x1=Math.max(...s.xs), pad=(x1-x0)*.03||1;
+  const f=frame(cv,420,[x0-pad,x1+pad],yd,{xlab:'Número de muestra (secuencia de maquinado)',ylab:'Desviación dimensional (μm)',mt:78});
+  const c=f.c, c0=pc(s.conf,0), L=f.m.l, W=f.pw;
+  // título
+  c.fillStyle=C.tx; c.font='bold 13px Arial'; c.textAlign='center';
+  c.fillText('Gráfico de límites inferenciales: especificación, IC '+c0+' de la media y predicción (n = '+s.n+')',L+W/2,12);
+  c.font='12px Arial';
+  // bandas: predicción (azul) y IC de la media (verde)
+  c.fillStyle=alpha(C.ac,.13); c.fillRect(L,f.Y(s.pi[1]),W,f.Y(s.pi[0])-f.Y(s.pi[1]));
+  c.fillStyle=alpha(C.good,.30); c.fillRect(L,f.Y(s.ci[1]),W,f.Y(s.ci[0])-f.Y(s.ci[1]));
+  // media, nominal y límites de especificación
+  hline(f,0,C.mu,[2,3]);
+  hline(f,s.mean,C.good,[]); c.lineWidth=2.5; hline(f,s.mean,C.good,[]); c.lineWidth=1;
+  hline(f,s.tol,C.bad,[12,4,2,4]); hline(f,-s.tol,C.bad,[12,4,2,4]);
+  // muestras
+  s.dev.forEach((d,i)=>{
+    if(s.status[i]==='FUERA'){c.fillStyle=C.bad; diamond(c,f.X(s.xs[i]),f.Y(d),7);}
+    else{c.fillStyle=C.ac; c.beginPath(); c.arc(f.X(s.xs[i]),f.Y(d),4.5,0,7); c.fill();}
+  });
+  const nHi=s.dev.filter(d=>d>s.tol+1e-9).length, nLo=s.dev.filter(d=>d<-s.tol-1e-9).length;
+  const items=[{col:C.ac,txt:'Muestras dentro de tolerancia (n='+s.nIn+')'}];
+  if(nHi) items.push({col:C.bad,txt:'Muestras sobre LSE (n='+nHi+')',shape:'diamond'});
+  if(nLo) items.push({col:C.bad,txt:'Muestras bajo LIE (n='+nLo+')',shape:'diamond'});
+  items.push({col:C.ac,txt:'IP '+c0+' pieza nueva ['+sg(s.pi[0],1)+', '+sg(s.pi[1],1)+']',shape:'band'},
+             {col:C.good,txt:'IC '+c0+' media μ ['+sg(s.ci[0])+', '+sg(s.ci[1])+']',shape:'band'},
+             {col:C.good,txt:'Media muestral ('+sg(s.mean)+' μm)',shape:'line'},
+             {col:C.mu,txt:'Nominal (0.0 μm)',shape:'line',dash:[2,3]},
+             {col:C.bad,txt:'Límites LSE / LIE (±'+fd(s.tol,1)+' μm)',shape:'line',dash:[8,3,2,3]});
+  legend(f,items,34);
+}
+
+/* ===================================================================
+   D) TABLAS Y TEXTOS
+   =================================================================== */
+function renderKPIs(){
+  const s=S, k=(l,v,sub)=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const r=s.reg;
+  $('kpis').innerHTML=
+    k('Media (IC '+pc(s.conf,0)+')',sg(s.mean,3),'IC: ['+sg(s.ci[0])+', '+sg(s.ci[1])+'] μm')+
+    k('Mediana (P50)',sg(s.med,3),'RIC (Q3−Q1): '+fd(s.iqr)+' μm')+
+    k('Desv. estándar (s)',fd(s.sd,2),'n = '+s.n+' | μm')+
+    k('Asimetría',sg(s.skew,3),'Moda: '+(s.mode===null?'N/A':sg(s.mode,1))+' μm')+
+    k('Prueba Z (H0: μ = '+s.mu0+')',fd(s.stat,3),'p (2 colas) = '+pv(s.pz2).replace('&lt;','<')+(s.pz2<s.alpha?' → se rechaza H0':' → no se rechaza H0'))+
+    k('Pendiente (b1)',r?sg(r.b1,3):'—',r?'p = '+pv(r.pb1).replace('&lt;','<')+(r.pb1<s.alpha?' (tendencia significativa)':' (sin tendencia)'):'sin regresión')+
+    k('Cp / Cpk',fd(s.Cp,2)+' / '+fd(s.Cpk,2),'Objetivo ≥ 1.33')+
+    k('Conformes',pc(s.ph),s.nIn+' de '+s.n+' piezas');
+}
+function renderSummary(){
+  const s=S, r=s.reg, L=[];
+  const skewTxt=s.skew>0.5?'asimetría POSITIVA (cola a la derecha)':s.skew<-0.5?'asimetría NEGATIVA (cola a la izquierda)':'distribución aproximadamente simétrica';
+  L.push(`<b>Tendencia central:</b> media ${sg(s.mean)} μm, mediana ${sg(s.med)} μm, moda ${s.mode===null?'no definida (sin valores repetidos)':sg(s.mode)+' μm'}. Asimetría = ${sg(s.skew,2)}: ${skewTxt}.`);
+  if(s.nOut>0){ const o=s.dev.filter((d,i)=>s.status[i]==='FUERA').map(d=>sg(d,1)).join(', ');
+    L.push(`<b>Fuera de tolerancia:</b> ${s.nOut} pieza(s) (${pc(s.nOut/s.n)}) con desviación ${o} μm, marcadas como rombos rojos en los gráficos.`); }
+  else L.push(`<b>Conformidad:</b> las ${s.n} piezas están dentro de ±${fd(s.tol,1)} μm.`);
+  L.push(`<b>Inferencia sobre la media:</b> IC ${pc(s.conf,0)} para μ = [${sg(s.ci[0])}, ${sg(s.ci[1])}] μm. ${s.ci[0]<=s.mu0&&s.ci[1]>=s.mu0?'Contiene':'No contiene'} μ0 = ${s.mu0}; la prueba Z (Z = ${fd(s.stat,3)}, p = ${pv(s.pz2)}) ${s.pz2<s.alpha?'<b>rechaza</b>':'no rechaza'} H0 (μ = ${s.mu0}) con α = ${s.alpha}.`);
+  if(r) L.push(`<b>Regresión:</b> ŷ = ${fd(r.b0,3)} ${r.b1<0?'−':'+'} ${fd(Math.abs(r.b1),4)}·x, R² = ${pc(r.r2)}, p = ${pv(r.pb1)}. ${r.pb1<s.alpha?'Hay una <b>deriva lineal significativa</b> ('+sg(r.b1,3)+' μm por pieza)'+(r.cross!==null&&r.cross>Math.max(...s.xs)?'; si continúa, cruzaría el límite de especificación hacia la pieza #'+fd(r.cross,1)+'.':'.'):'No hay evidencia de una tendencia lineal con el orden de producción.'}`);
+  const cap=s.Cpk>=1.33?'capaz':s.Cpk>=1?'marginalmente capaz':'NO capaz';
+  L.push(`<b>Capacidad del proceso:</b> Cp = ${fd(s.Cp,2)}, Cpk = ${fd(s.Cpk,2)} → proceso ${cap}${s.Cp-s.Cpk>0.1?' y descentrado':''}. Proporción conforme IC ${pc(s.conf,0)} (Wilson): ${pc(s.wil[0])} – ${pc(s.wil[1])}.`);
+  $('summary').innerHTML=L.map(x=>'<li>'+x+'</li>').join('');
+}
+function renderInference(){
+  const s=S, H=['Componente','Valor calculado','Valor crítico / ref.','Decisión (α = '+s.alpha+')','Significado práctico'];
+  const dec=(p)=>p<s.alpha?cl('no','Rechaza H0'):cl('ok','No rechaza H0');
+  const h0='H0: μ = '+s.mu0+' μm vs. H1: μ ≠ '+s.mu0+' μm';
+  $('zTitle').textContent='1. PRUEBA Z PARA LA MEDIA DEL PROCESO ('+h0+')  |  FIGURA 1';
+  $('tTitle').textContent='2. PRUEBA t PARA LA MEDIA DEL PROCESO ('+h0+')  |  FIGURA 2';
+  const common=['Error estándar de la media (EE = s/√n)',fd(s.se,4),'n = '+s.n,'Precisión del muestreo','Incertidumbre estándar de la media (±'+fd(s.se,2)+' μm).'];
+  const meaning=(p,side)=>p<s.alpha?`p = ${pv(p)} &lt; ${s.alpha}: evidencia de sesgo ${side}.`:`p = ${pv(p)} ≥ ${s.alpha}: evidencia insuficiente de sesgo ${side}.`;
+  $('zTable').innerHTML=table(H,[common,
+    ['Estadístico Z observado (σ ≈ s)',fd(s.stat,4),'±'+fd(s.zcrit,3),dec(s.pz2),'|Z| = '+fd(Math.abs(s.stat),3)+(Math.abs(s.stat)>s.zcrit?' &gt; ':' &lt; ')+'Z crítico = '+fd(s.zcrit,3)+(Math.abs(s.stat)>s.zcrit?': en la región de rechazo.':': en la región de aceptación.')],
+    ['Valor p (dos colas)',pv(s.pz2),s.alpha,dec(s.pz2),meaning(s.pz2,'global fijo')],
+    ['Valor p (cola derecha, H1: μ &gt; μ0)',pv(s.pzR),s.alpha,dec(s.pzR),meaning(s.pzR,'hacia sobredimensión')]]);
+  $('zFig').textContent='Figura 1. Normal estándar con las regiones de rechazo de dos colas (α = '+s.alpha+'), los valores críticos (Z = ±'+fd(s.zcrit,3)+') y el estadístico observado.';
+  $('tTable').innerHTML=table(H,[common,
+    ['Estadístico t observado (σ desconocida, gl = '+s.df+')',fd(s.stat,4),'±'+fd(s.tcrit,3),dec(s.pt2),'|t| = '+fd(Math.abs(s.stat),3)+(Math.abs(s.stat)>s.tcrit?' &gt; ':' &lt; ')+'t crítico = '+fd(s.tcrit,3)+(Math.abs(s.stat)>s.tcrit?': en la región de rechazo.':': en la región de aceptación.')],
+    ['Valor p (dos colas)',pv(s.pt2),s.alpha,dec(s.pt2),meaning(s.pt2,'global fijo')],
+    ['Valor p (cola derecha, H1: μ &gt; μ0)',pv(s.ptR),s.alpha,dec(s.ptR),meaning(s.ptR,'hacia sobredimensión')]]);
+  $('tFig').textContent='Figura 2. t de Student (gl = '+s.df+') con las regiones de rechazo de dos colas (α = '+s.alpha+'), los valores críticos (t = ±'+fd(s.tcrit,3)+') y el estadístico observado.';
+
+
+
+  const c0=pc(s.conf,0);
+  $('iTable').innerHTML=table(['Parámetro estimado','Límite inferior','Límite superior','Estimador puntual','Interpretación inferencial ('+c0+' / 99% de confianza)'],[
+    ['Media poblacional μ (IC '+c0+', t de Student)',fd(s.ci[0],4),fd(s.ci[1],4),fd(s.mean,4),'Con '+c0+' de confianza, la media real está entre '+sg(s.ci[0])+' y '+sg(s.ci[1])+' μm ('+(s.ci[0]<=0&&s.ci[1]>=0?'incluye 0':'no incluye 0')+').'],
+    ['Media poblacional μ (IC 99%, t de Student)',fd(s.ci99[0],4),fd(s.ci99[1],4),fd(s.mean,4),'Con 99% de confianza, la media real está entre '+sg(s.ci99[0])+' y '+sg(s.ci99[1])+' μm.'],
+    ['Pieza nueva (IP '+c0+', t de Student)',fd(s.pi[0],3),fd(s.pi[1],3),fd(s.mean,4),'Una pieza nueva se desviaría entre '+sg(s.pi[0],1)+' y '+sg(s.pi[1],1)+' μm ('+(s.pi[0]>=-s.tol&&s.pi[1]<=s.tol?'dentro':'parcialmente fuera')+' de ±'+fd(s.tol,1)+' μm).'],
+    ['Desviación estándar σ (IC '+c0+', Chi-cuadrada)',fd(s.sigCI[0],4),fd(s.sigCI[1],4),fd(s.sd,4),'Con '+c0+' de confianza, la dispersión real σ está entre '+fd(s.sigCI[0],2)+' y '+fd(s.sigCI[1],2)+' μm.'],
+    ['Proporción conforme p (IC '+c0+', Wilson)',pc(s.wil[0]),pc(s.wil[1]),pc(s.ph),'Entre '+pc(s.wil[0])+' y '+pc(s.wil[1])+' de todo el lote cumple la tolerancia.']]);
+  $('iFig').textContent='Figura 3. Límites de especificación (±'+fd(s.tol,1)+' μm), IC '+c0+' de la media e intervalo de predicción '+c0+' para una pieza nueva frente a las '+s.n+' muestras medidas.';
+}
+function renderData(){
+  const s=S;
+  $('recSub').textContent='Nominal: '+fd(s.nom,3)+' mm  |  Tolerancia: ±'+fd(s.tol,1)+' μm  ('+fd(s.nom-s.tol/1000,4)+' a '+fd(s.nom+s.tol/1000,4)+' mm)  |  n = '+s.n;
+  $('recTable').innerHTML=table(['Muestra #','x','Nominal (mm)','Medido (mm)','Desviación (μm)','Estado'],
+    s.dev.map((d,i)=>[i+1,fd(s.xs[i],s.P.useX?2:0),fd(s.nom,4),fd(s.meas[i],4),sg(d,1),s.status[i]==='DENTRO'?cl('ok','DENTRO'):cl('no','FUERA')]));
+  const sec=t=>`<tr><td class="sec" colspan="4">${t}</td></tr>`;
+  const R=(a,b,c,d)=>`<tr><td>${a}</td><td class="num">${b}</td><td>${c}</td><td>${d}</td></tr>`;
+  let h='<table><thead><tr><th>Parámetro / estadístico</th><th>Valor</th><th>Unidad / %</th><th>Fórmula Excel / referencia</th></tr></thead><tbody>';
+  h+=sec('1. TENDENCIA CENTRAL, POSICIÓN Y DISPERSIÓN');
+  h+=R('Media (promedio muestral)',fd(s.mean,4),'μm','=AVERAGE(rango) / =PROMEDIO(rango)');
+  h+=R('Mediana (percentil 50 / Q2)',fd(s.med,4),'μm','=MEDIAN(rango) / =MEDIANA(rango)');
+  h+=R('Moda (valor más frecuente)',s.mode===null?'N/A':fd(s.mode,4),'μm','=MODE(rango) / =MODA(rango)');
+  h+=R('Desviación estándar muestral (s)',fd(s.sd,4),'μm','=STDEV(rango) / =DESVEST(rango)');
+  h+=R('Coeficiente de asimetría',fd(s.skew,4),'Adimensional','=SKEW(rango) (&gt;0: asimetría a la derecha)');
+  h+=R('Límite superior de especificación (LSE)',fd(s.tol,2),'μm','Dimensión máxima: '+fd(s.nom+s.tol/1000,4)+' mm');
+  h+=R('Límite inferior de especificación (LIE)',fd(-s.tol,2),'μm','Dimensión mínima: '+fd(s.nom-s.tol/1000,4)+' mm');
+  h+=R('Rango intercuartílico (RIC = Q3 − Q1)',fd(s.iqr,3),'μm','Q1 = '+sg(s.q1,2)+' μm | Q3 = '+sg(s.q3,2)+' μm');
+  h+=sec('2. PROPORCIONES, CONTEOS Y CAPACIDAD DEL PROCESO');
+  h+=R('Piezas dentro de tolerancia',s.nIn,pc(s.nIn/s.n),'=COUNTIF(estado,"DENTRO")');
+  h+=R('Piezas fuera de tolerancia',s.nOut,pc(s.nOut/s.n),'=COUNTIF(estado,"FUERA")');
+  h+=R('Piezas con desviación positiva (&gt; 0)',s.nPos,pc(s.nPos/s.n),'=COUNTIF(rango,"&gt;0")');
+  h+=R('Piezas con desviación negativa (&lt; 0)',s.nNeg,pc(s.nNeg/s.n),'=COUNTIF(rango,"&lt;0")');
+  h+=R('Piezas exactamente en el nominal (= 0)',s.nZero,pc(s.nZero/s.n),'=COUNTIF(rango,0)');
+  h+=R('Piezas dentro de media ± 1s',s.n1s,pc(s.n1s/s.n),'Regla empírica normal ≈ 68.3%');
+  h+=R('Variación total del proceso (6s)',fd(6*s.sd,4),'μm','Ancho natural del proceso (6σ)');
+  h+=R('Índice de capacidad potencial (Cp)',fd(s.Cp,4),'Adimensional','(LSE − LIE) / 6s (objetivo ≥ 1.33)');
+  h+=R('Índice de capacidad real (Cpk)',fd(s.Cpk,4),'Adimensional','Mínimo entre Cpu = '+fd(s.Cpu,3)+' y Cpl = '+fd(s.Cpl,3));
+  h+=sec('3. TABLA DE DISTRIBUCIÓN DE FRECUENCIAS (HISTOGRAMA)');
+  h+='<tr><td><b>Intervalo de clase (μm)</b></td><td class="num"><b>Frecuencia (fi)</b></td><td><b>Frec. relativa</b></td><td><b>Frec. acumulada</b></td></tr>';
+  let acc=0; s.bins.forEach((b,k)=>{ acc+=b.f; const last=k===s.bins.length-1; h+=R('['+sg(b.a,1)+' a '+sg(b.b,1)+(last?']':')'),b.f,pc(b.f/s.n),pc(acc/s.n)); });
+  h+=R('<b>TOTAL DE MUESTRAS</b>','<b>'+s.n+'</b>','100.0%','');
+  $('stTable').innerHTML=h+'</tbody></table>';
+}
+
+/* ===================================================================
+   E) CONTROL DE LA INTERFAZ
+   =================================================================== */
+function readInputs(){
+  return {title:$('title').value, instr:$('instr').value, nominal:parseFloat($('nominal').value), tol:parseFloat($('tol').value),
+    mu0:parseFloat($('mu0').value)||0, alpha:parseFloat($('alpha').value), bw:parseFloat($('bw').value), mode:$('mode').value, dec:parseInt($('dec').value,10), text:$('data').value};
+}
+function activeTab(){ const el=document.querySelector('section.tab.on'); return el?el.id:'e'; }
+function drawActive(){
+  if(!S||S.err)return; readColors();
+  const t=activeTab();
+  if(t==='d'){ drawScatter('c1'); drawBox('c2'); drawHist('c3'); drawBars('c4a'); drawDonut('c4b'); }
+  if(t==='i'){ drawDist('f1','z'); drawDist('f2','t'); drawLimits('f3'); }
+}
+function update(){
+  const inp=readInputs(); S=compute(inp); S.inp=inp;
+  const err=$('err'), info=$('parseInfo');
+  if(S.P){ info.textContent=S.P.rows.length+' dato(s) válido(s)'+(S.P.skipped?' · '+S.P.skipped+' línea(s) ignorada(s)':'')+(S.P.useX?' · usando la 1ª columna como x':' · x = orden 1, 2, 3…'); }
+  if(S.err){ err.textContent=S.err; err.style.display='block';
+    ['kpis','summary','zTable','tTable','iTable','recTable','stTable'].forEach(id=>$(id).innerHTML=''); return; }
+  err.style.display='none';
+  const T=inp.title||'Control dimensional';
+  $('hTitle').textContent='Control dimensional: '+T;
+  $('hSub').textContent=(inp.instr?inp.instr+'  |  ':'')+'Nominal: '+fd(S.nom,3)+' mm  |  Tolerancia: ±'+fd(S.tol,1)+' μm  |  Confianza: '+pc(S.conf,0)+' (α = '+S.alpha+')  |  n = '+S.n;
+  renderKPIs(); renderSummary(); renderInference(); renderData(); drawActive();
+}
+let timer=null; const deb=()=>{clearTimeout(timer); timer=setTimeout(update,180);};
+
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('section.tab').forEach(x=>x.classList.toggle('on',x.id===b.dataset.t));
+  window.scrollTo(0,0); drawActive();
+});
+['title','instr','nominal','tol','mu0','alpha','bw','dec','mode','data'].forEach(id=>{ $(id).addEventListener('input',deb); $(id).addEventListener('change',deb); });
+$('btnCalc').onclick=()=>{update(); document.querySelector('#nav button[data-t="d"]').click();};
+
+const EXAMPLE=[25.0000,24.9948,25.0031,24.9916,25.0055,25.0000,24.9980,25.0020,25.0094,24.9858,25.0008,25.0035,24.9965,25.0062,24.9995,25.0015,24.9885,25.0040,25.0024,25.0118,24.9959,25.0012,25.0048,24.9982,25.0145,24.9930,25.0028,25.0079,25.0262,25.0285];
+$('btnEx').onclick=()=>{ $('mode').value='mm'; $('nominal').value=25; $('tol').value=25; $('mu0').value=0; $('alpha').value='0.05'; $('bw').value=5; $('dec').value=1;
+  $('data').value=EXAMPLE.map(v=>v.toFixed(4)).join('\n'); update(); };
+$('btnFile').onclick=()=>$('file').click();
+$('file').onchange=e=>{ const f=e.target.files[0]; if(!f)return; const r=new FileReader();
+  r.onload=()=>{ let t=String(r.result); if(/,/.test(t)&&/\./.test(t)) t=t.replace(/,/g,'\t'); $('data').value=t; update(); e.target.value=''; };
+  r.readAsText(f); };
+$('btnClr').onclick=()=>{ $('data').value=''; update(); };
+$('btnPrint').onclick=()=>window.print();
+$('btnCsv').onclick=()=>{
+  if(!S||S.err){alert('Primero captura datos válidos.');return;}
+  const s=S, L=['Muestra,x,Nominal (mm),Medido (mm),Desviacion (um),Estado'];
+  s.dev.forEach((d,i)=>L.push([i+1,s.xs[i],s.nom,s.meas[i].toFixed(4),d,s.status[i]].join(',')));
+  L.push('','Estadistico,Valor');
+  [['n',s.n],['Media (um)',s.mean],['Mediana (um)',s.med],['Moda (um)',s.mode===null?'N/A':s.mode],['s (um)',s.sd],['Asimetria',s.skew],['Cp',s.Cp],['Cpk',s.Cpk],
+   ['Z/t observado',s.stat],['p Z (2 colas)',s.pz2],['p t (2 colas)',s.pt2],['IC media inf',s.ci[0]],['IC media sup',s.ci[1]]]
+   .concat(s.reg?[['b0',s.reg.b0],['b1',s.reg.b1],['R2',s.reg.r2],['p pendiente',s.reg.pb1]]:[]).forEach(r=>L.push(r.join(',')));
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\n')],{type:'text/csv'})); a.download='control_dimensional.csv'; a.click();
+};
+document.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{
+  const cv=$(b.dataset.dl); const a=document.createElement('a'); a.href=cv.toDataURL('image/png'); a.download=b.dataset.dl+'.png'; a.click();
+});
+let rz=null; window.addEventListener('resize',()=>{cancelAnimationFrame(rz); rz=requestAnimationFrame(drawActive);});
+if(window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',drawActive);
+
+// Arranque: carga el ejemplo para que veas todo funcionando
+$('btnEx').click();
+</script>
+</body>
+</html>
